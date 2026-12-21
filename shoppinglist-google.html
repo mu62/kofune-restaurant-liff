@@ -68,11 +68,19 @@
 
   .add-box { flex-wrap: wrap; }
   .add-box input#newItemText { flex: 1 1 100%; }
-  .add-box select {
-    flex: 1; min-width: 0; padding: 10px; font-size: 14px; border: 1px solid #d8d1c6; border-radius: 8px; background: #fff; color: #2a2420;
+  .choice-group { flex: 1 1 100%; display: flex; align-items: center; gap: 6px; }
+  .choice-group.missing { outline: 1px solid #b3432b; outline-offset: 3px; border-radius: 8px; }
+  .choice-title { font-size: 12px; color: #6b6259; width: 48px; flex-shrink: 0; }
+  .choice-btn {
+    flex: 1; min-height: 44px; padding: 8px 4px; font-size: 14px; font-weight: bold;
+    border: 1px solid #d8d1c6; border-radius: 8px; background: #fff; color: #4a423b; cursor: pointer;
   }
-  .add-box select:invalid { color: #a39a8d; }
-  .add-box select.missing { border-color: #b3432b; }
+  .choice-btn.selected { color: #fff; border-color: transparent; }
+  .choice-btn[data-value="買い物"].selected { background: #2f7d5b; }
+  .choice-btn[data-value="仕事"].selected { background: #3b6ea8; }
+  .choice-btn[data-value="高"].selected { background: #c0392b; }
+  .choice-btn[data-value="中"].selected { background: #d98c1f; }
+  .choice-btn[data-value="低"].selected { background: #8a9a92; }
   .add-box button { flex: 1 1 100%; }
   .badges { display: flex; gap: 6px; margin-bottom: 4px; }
   .badge-tag { font-size: 11px; font-weight: bold; border-radius: 999px; padding: 2px 8px; color: #fff; }
@@ -173,17 +181,17 @@
 
   <div class="add-box" id="addBox">
     <input id="newItemText" type="text" placeholder="内容を入力（例：牛乳 1本、見積書を送る）" maxlength="180">
-    <select id="newItemLabel" required aria-label="ラベル">
-      <option value="" selected disabled>ラベル（必須）</option>
-      <option value="買い物">🛒 買い物</option>
-      <option value="仕事">💼 仕事</option>
-    </select>
-    <select id="newItemUrgency" required aria-label="緊急度">
-      <option value="" selected disabled>緊急度（必須）</option>
-      <option value="高">高</option>
-      <option value="中">中</option>
-      <option value="低">低</option>
-    </select>
+    <div class="choice-group" id="labelGroup" role="radiogroup" aria-label="ラベル（必須）">
+      <span class="choice-title">ラベル</span>
+      <button type="button" class="choice-btn" data-value="買い物" role="radio" aria-checked="false">🛒 買い物</button>
+      <button type="button" class="choice-btn" data-value="仕事" role="radio" aria-checked="false">💼 仕事</button>
+    </div>
+    <div class="choice-group" id="urgencyGroup" role="radiogroup" aria-label="緊急度（必須）">
+      <span class="choice-title">緊急度</span>
+      <button type="button" class="choice-btn" data-value="高" role="radio" aria-checked="false">高</button>
+      <button type="button" class="choice-btn" data-value="中" role="radio" aria-checked="false">中</button>
+      <button type="button" class="choice-btn" data-value="低" role="radio" aria-checked="false">低</button>
+    </div>
     <button id="addBtn" type="button">追加</button>
   </div>
 
@@ -1013,20 +1021,37 @@ document.getElementById('mentionDropdown').addEventListener('mousedown', functio
   selectMention(Number(opt.getAttribute('data-idx')));
 });
 
+// ---- ワンタッチ選択（ラベル・緊急度） ----
+var selectedLabel = '', selectedUrgency = '';
+function setChoice(groupId, value) {
+  var group = document.getElementById(groupId);
+  group.classList.remove('missing');
+  Array.prototype.forEach.call(group.querySelectorAll('.choice-btn'), function (b) {
+    var on = b.getAttribute('data-value') === value;
+    b.classList.toggle('selected', on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
+  });
+  if (groupId === 'labelGroup') selectedLabel = value; else selectedUrgency = value;
+}
+['labelGroup', 'urgencyGroup'].forEach(function (gid) {
+  document.getElementById(gid).addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('.choice-btn');
+    if (b) setChoice(gid, b.getAttribute('data-value'));
+  });
+});
+
 var addBusy = false; // guards the add button itself against a rapid double-tap creating duplicates
 
 function handleAdd() {
   if (addBusy) return;
   var input = document.getElementById('newItemText');
   var text = input.value.trim();
-  var labelSel = document.getElementById('newItemLabel');
-  var urgencySel = document.getElementById('newItemUrgency');
-  labelSel.classList.toggle('missing', !labelSel.value);
-  urgencySel.classList.toggle('missing', !urgencySel.value);
+  document.getElementById('labelGroup').classList.toggle('missing', !selectedLabel);
+  document.getElementById('urgencyGroup').classList.toggle('missing', !selectedUrgency);
   if (!text) { alert('内容を入力してください'); return; }
-  if (!labelSel.value) { alert('ラベル（買い物・仕事）を選択してください'); return; }
-  if (!urgencySel.value) { alert('緊急度（高・中・低）を選択してください'); return; }
-  text = buildItemText(labelSel.value, urgencySel.value, text);
+  if (!selectedLabel) { alert('ラベル（買い物・仕事）を選択してください'); return; }
+  if (!selectedUrgency) { alert('緊急度（高・中・低）を選択してください'); return; }
+  text = buildItemText(selectedLabel, selectedUrgency, text);
   var view = currentView;
 
   addBusy = true;
@@ -1049,7 +1074,7 @@ function handleAdd() {
   var arr = sortItemsForView(getViewItems(view).concat([tempItem]), view);
   setViewItems(view, arr);
   input.value = '';
-  labelSel.value = ''; urgencySel.value = '';
+  setChoice('labelGroup', ''); setChoice('urgencyGroup', '');
 
   enqueue(function () {
     return callApi({ action: 'shopping_list_add', text: text })
@@ -1066,7 +1091,7 @@ function handleAdd() {
         var arr2 = getViewItems(view).filter(function (it) { return it.id !== tempId; });
         setViewItems(view, arr2);
         var back = parseItemText(text);
-        input.value = back.text; labelSel.value = back.label; urgencySel.value = back.urgency;
+        input.value = back.text; setChoice('labelGroup', back.label); setChoice('urgencyGroup', back.urgency);
         alert('追加に失敗しました: ' + err.message);
       })
       .then(function () {
