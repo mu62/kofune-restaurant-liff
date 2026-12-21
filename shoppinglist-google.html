@@ -72,10 +72,13 @@
   .choice-group.missing { outline: 1px solid #b3432b; outline-offset: 3px; border-radius: 8px; }
   .choice-title { font-size: 12px; color: #6b6259; width: 48px; flex-shrink: 0; }
   .choice-btn {
-    flex: 1; min-height: 44px; padding: 8px 4px; font-size: 14px; font-weight: bold;
-    border: 1px solid #d8d1c6; border-radius: 8px; background: #fff; color: #4a423b; cursor: pointer;
+    flex: 1; min-height: 44px; padding: 8px 4px; font-size: 14px; font-weight: normal;
+    border: 2px dashed #d8d1c6; border-radius: 8px; background: #f1eee8; color: #9a9185; cursor: pointer;
   }
-  .choice-btn.selected { color: #fff; border-color: transparent; }
+  .choice-btn.selected {
+    color: #fff; font-weight: bold; border: 2px solid #2a2420; box-shadow: 0 2px 6px rgba(0,0,0,0.25);
+  }
+  .choice-btn.selected::before { content: '✓ '; }
   .choice-btn[data-value="買い物"].selected { background: #2f7d5b; }
   .choice-btn[data-value="仕事"].selected { background: #3b6ea8; }
   .choice-btn[data-value="高"].selected { background: #c0392b; }
