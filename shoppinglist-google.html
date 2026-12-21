@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>買い物リスト</title>
+<title>タスク共有</title>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <style>
   :root { color-scheme: light; }
@@ -65,6 +65,22 @@
     background: #1a3a2e; color: #fff; white-space: nowrap;
   }
   .add-box button:disabled { background: #b7c2bc; }
+
+  .add-box { flex-wrap: wrap; }
+  .add-box input#newItemText { flex: 1 1 100%; }
+  .add-box select {
+    flex: 1; min-width: 0; padding: 10px; font-size: 14px; border: 1px solid #d8d1c6; border-radius: 8px; background: #fff; color: #2a2420;
+  }
+  .add-box select:invalid { color: #a39a8d; }
+  .add-box select.missing { border-color: #b3432b; }
+  .add-box button { flex: 1 1 100%; }
+  .badges { display: flex; gap: 6px; margin-bottom: 4px; }
+  .badge-tag { font-size: 11px; font-weight: bold; border-radius: 999px; padding: 2px 8px; color: #fff; }
+  .badge-label-shopping { background: #2f7d5b; }
+  .badge-label-work { background: #3b6ea8; }
+  .badge-urg-high { background: #c0392b; }
+  .badge-urg-mid { background: #d98c1f; }
+  .badge-urg-low { background: #8a9a92; }
 
   #empty, #listLoading { padding: 32px 0; text-align: center; color: #a39a8d; font-size: 13.5px; }
 
@@ -133,12 +149,12 @@
 </head>
 <body>
 
-<h1 id="pageTitle">🛒 買い物リスト</h1>
-<p class="lead" id="pageLead">メンバー全員で共有できる買い物リストです。追加・完了・コメント・削除ができます。</p>
+<h1 id="pageTitle">📋 タスク共有</h1>
+<p class="lead" id="pageLead">メンバー全員で共有できるタスクリストです。ラベル（買い物・仕事）と緊急度を選んで追加し、完了・コメント・削除ができます。</p>
 <div class="account-bar" id="accountBar" hidden><span id="accountName"></span><button type="button" id="switchAccountBtn">別のアカウントでログイン</button></div>
 
 <div id="login" hidden>
-  スタッフ用の買い物リストです。<br>Googleアカウントでログインしてください。
+  スタッフ用のタスク共有アプリです。<br>Googleアカウントでログインしてください。
   <div><div id="gsiButton"></div></div>
 </div>
 
@@ -152,11 +168,22 @@
 
   <div class="archived-banner" id="archivedBanner" hidden>
     <span class="badge">削除済み</span>
-    <span>ここは削除済みアイテムの一覧です。買い物リストには表示されません。「復元」で元に戻せます。削除から14日経つと自動的に完全に削除されます。</span>
+    <span>ここは削除済みアイテムの一覧です。タスク一覧には表示されません。「復元」で元に戻せます。削除から14日経つと自動的に完全に削除されます。</span>
   </div>
 
   <div class="add-box" id="addBox">
-    <input id="newItemText" type="text" placeholder="品名を入力（例：卵 2個、牛乳 1本）" maxlength="200">
+    <input id="newItemText" type="text" placeholder="内容を入力（例：牛乳 1本、見積書を送る）" maxlength="180">
+    <select id="newItemLabel" required aria-label="ラベル">
+      <option value="" selected disabled>ラベル（必須）</option>
+      <option value="買い物">🛒 買い物</option>
+      <option value="仕事">💼 仕事</option>
+    </select>
+    <select id="newItemUrgency" required aria-label="緊急度">
+      <option value="" selected disabled>緊急度（必須）</option>
+      <option value="高">高</option>
+      <option value="中">中</option>
+      <option value="低">低</option>
+    </select>
     <button id="addBtn" type="button">追加</button>
   </div>
 
@@ -228,6 +255,27 @@ function enqueue(taskFn) {
   var result = requestQueue.then(taskFn);
   requestQueue = result; // taskFn always resolves internally (see callApi/catch below) — this chain never rejects
   return result;
+}
+
+// ---- ラベル・緊急度 ----
+// サーバー(GAS)側のデータ構造は変えず、品名の先頭に「【ラベル/緊急度】」を付けて保存する。
+// 表示時にここで取り出してバッジにする。タグが無い既存アイテムはバッジなしで表示する。
+var TAG_RE = /^【(買い物|仕事)\/(高|中|低)】\s*/;
+function parseItemText(raw) {
+  var m = TAG_RE.exec(String(raw || ''));
+  if (!m) return { label: '', urgency: '', text: String(raw || '') };
+  return { label: m[1], urgency: m[2], text: String(raw).slice(m[0].length) };
+}
+function buildItemText(label, urgency, text) {
+  return '【' + label + '/' + urgency + '】' + text;
+}
+var URGENCY_CLASS = { '高': 'high', '中': 'mid', '低': 'low' };
+function badgesHtml(parsed) {
+  if (!parsed.label) return '';
+  return '<div class="badges">' +
+    '<span class="badge-tag ' + (parsed.label === '仕事' ? 'badge-label-work' : 'badge-label-shopping') + '">' + (parsed.label === '仕事' ? '💼 ' : '🛒 ') + esc(parsed.label) + '</span>' +
+    '<span class="badge-tag badge-urg-' + URGENCY_CLASS[parsed.urgency] + '">緊急度 ' + esc(parsed.urgency) + '</span>' +
+    '</div>';
 }
 
 function nowIso() { return new Date().toISOString(); }
@@ -411,14 +459,14 @@ function setTabsDisabled(disabled) {
 
 function applyViewChrome(view) {
   var isArchived = view === 'archived';
-  document.getElementById('viewSwitchBtn').textContent = isArchived ? '← 買い物リストに戻る' : '🗑 削除済みを見る';
+  document.getElementById('viewSwitchBtn').textContent = isArchived ? '← タスク一覧に戻る' : '🗑 削除済みを見る';
   document.getElementById('addBox').hidden = isArchived;
   document.getElementById('archivedBanner').hidden = !isArchived;
   document.body.classList.toggle('archived-mode', isArchived);
-  document.getElementById('pageTitle').textContent = isArchived ? '🗑 削除済みリスト' : '🛒 買い物リスト';
+  document.getElementById('pageTitle').textContent = isArchived ? '🗑 削除済みリスト' : '📋 タスク共有';
   document.getElementById('pageLead').textContent = isArchived
-    ? '削除されたアイテムの一覧です。買い物リスト本体には表示されません。削除から14日経過すると自動的に完全削除されます。'
-    : 'メンバー全員で共有できる買い物リストです。追加・完了・コメント・削除ができます。';
+    ? '削除されたアイテムの一覧です。タスク一覧本体には表示されません。削除から14日経過すると自動的に完全削除されます。'
+    : 'メンバー全員で共有できるタスクリストです。ラベル（買い物・仕事）と緊急度を選んで追加し、完了・コメント・削除ができます。';
 }
 
 function switchTab(view) {
@@ -499,7 +547,7 @@ function renderList(items) {
 
   if (!items || items.length === 0) {
     emptyEl.hidden = false;
-    emptyEl.textContent = currentView === 'archived' ? '削除済みのアイテムはありません。' : '買い物リストは空です。上の欄から追加してください。';
+    emptyEl.textContent = currentView === 'archived' ? '削除済みのアイテムはありません。' : 'タスクはありません。上の欄から追加してください。';
     return;
   }
   emptyEl.hidden = true;
@@ -564,11 +612,13 @@ function renderList(items) {
     }
     commentsHtml += '</div>';
 
+    var parsedItem = parseItemText(it.text);
     card.innerHTML =
       '<div class="item-row">' +
         checkboxHtml +
         '<div class="item-main">' +
-          '<div class="item-text">' + esc(it.text) + (busy ? '　<span style="color:#a39a8d;font-weight:normal;font-size:11.5px;">処理中…</span>' : '') + '</div>' +
+          badgesHtml(parsedItem) +
+          '<div class="item-text">' + esc(parsedItem.text) + (busy ? '　<span style="color:#a39a8d;font-weight:normal;font-size:11.5px;">処理中…</span>' : '') + '</div>' +
           '<div class="item-meta">' + metaLine + '</div>' +
           '<button class="comment-toggle" data-action="toggle-comments" data-id="' + esc(it.id) + '">💬 コメント' + (commentsCount ? '（' + commentsCount + '）' : '') + '</button>' +
         '</div>' +
@@ -969,7 +1019,14 @@ function handleAdd() {
   if (addBusy) return;
   var input = document.getElementById('newItemText');
   var text = input.value.trim();
-  if (!text) { alert('品名を入力してください'); return; }
+  var labelSel = document.getElementById('newItemLabel');
+  var urgencySel = document.getElementById('newItemUrgency');
+  labelSel.classList.toggle('missing', !labelSel.value);
+  urgencySel.classList.toggle('missing', !urgencySel.value);
+  if (!text) { alert('内容を入力してください'); return; }
+  if (!labelSel.value) { alert('ラベル（買い物・仕事）を選択してください'); return; }
+  if (!urgencySel.value) { alert('緊急度（高・中・低）を選択してください'); return; }
+  text = buildItemText(labelSel.value, urgencySel.value, text);
   var view = currentView;
 
   addBusy = true;
@@ -992,6 +1049,7 @@ function handleAdd() {
   var arr = sortItemsForView(getViewItems(view).concat([tempItem]), view);
   setViewItems(view, arr);
   input.value = '';
+  labelSel.value = ''; urgencySel.value = '';
 
   enqueue(function () {
     return callApi({ action: 'shopping_list_add', text: text })
@@ -1007,7 +1065,8 @@ function handleAdd() {
         // Roll back the temporary item.
         var arr2 = getViewItems(view).filter(function (it) { return it.id !== tempId; });
         setViewItems(view, arr2);
-        input.value = text;
+        var back = parseItemText(text);
+        input.value = back.text; labelSel.value = back.label; urgencySel.value = back.urgency;
         alert('追加に失敗しました: ' + err.message);
       })
       .then(function () {
