@@ -55,6 +55,31 @@
   }
   .view-switch:disabled { opacity: 0.6; cursor: default; }
 
+  .fab {
+    position: fixed; right: 18px; bottom: 22px; z-index: 40;
+    width: 58px; height: 58px; border-radius: 50%; border: none;
+    background: #1a3a2e; color: #fff; font-size: 32px; line-height: 1; cursor: pointer;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+  }
+  .fab[hidden] { display: none; }
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.45);
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .modal-backdrop[hidden] { display: none; }
+  .modal-sheet {
+    width: 100%; max-width: 520px; max-height: 92vh; overflow-y: auto;
+    background: #faf8f4; border-radius: 16px 16px 0 0; padding: 16px 16px 24px;
+    box-shadow: 0 -4px 20px rgba(0,0,0,0.25);
+  }
+  @media (min-width: 560px) {
+    .modal-backdrop { align-items: center; }
+    .modal-sheet { border-radius: 16px; }
+  }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 16px; font-weight: bold; }
+  .modal-close { border: none; background: none; font-size: 20px; color: #6b6259; padding: 4px 8px; cursor: pointer; }
+  .modal-sheet .add-box { margin-bottom: 0; }
+
   .add-box { display: flex; gap: 8px; margin-bottom: 16px; }
   .add-box[hidden] { display: none; }
   .add-box input {
@@ -182,6 +207,11 @@
     <span>ここは削除済みアイテムの一覧です。タスク一覧には表示されません。「復元」で元に戻せます。削除から14日経つと自動的に完全に削除されます。</span>
   </div>
 
+  <button class="fab" id="fab" type="button" aria-label="タスクを追加" title="タスクを追加">＋</button>
+
+  <div class="modal-backdrop" id="addModal" hidden>
+   <div class="modal-sheet" role="dialog" aria-modal="true" aria-label="タスクを追加">
+    <div class="modal-head"><span>📋 タスクを追加</span><button class="modal-close" id="closeAddModal" type="button" aria-label="閉じる">✕</button></div>
   <div class="add-box" id="addBox">
     <input id="newItemText" type="text" placeholder="内容を入力（例：牛乳 1本、見積書を送る）" maxlength="180">
     <div class="choice-group" id="labelGroup" role="radiogroup" aria-label="ラベル（必須）">
@@ -196,6 +226,8 @@
       <button type="button" class="choice-btn" data-value="低" role="radio" aria-checked="false">低</button>
     </div>
     <button id="addBtn" type="button">追加</button>
+  </div>
+   </div>
   </div>
 
   <div id="listLoading" hidden><span class="spinner"></span>読み込み中...</div>
@@ -471,7 +503,8 @@ function setTabsDisabled(disabled) {
 function applyViewChrome(view) {
   var isArchived = view === 'archived';
   document.getElementById('viewSwitchBtn').textContent = isArchived ? '← タスク一覧に戻る' : '🗑 削除済みを見る';
-  document.getElementById('addBox').hidden = isArchived;
+  document.getElementById('fab').hidden = isArchived;
+  if (isArchived) closeAddModal();
   document.getElementById('archivedBanner').hidden = !isArchived;
   document.body.classList.toggle('archived-mode', isArchived);
   document.getElementById('pageTitle').textContent = isArchived ? '🗑 削除済みリスト' : '📋 タスク共有';
@@ -1043,6 +1076,22 @@ function setChoice(groupId, value) {
   });
 });
 
+function openAddModal() {
+  document.getElementById('addModal').hidden = false;
+  setTimeout(function () { var el = document.getElementById('newItemText'); if (el && !el.disabled) el.focus(); }, 50);
+}
+function closeAddModal() {
+  document.getElementById('addModal').hidden = true;
+}
+document.getElementById('fab').addEventListener('click', openAddModal);
+document.getElementById('closeAddModal').addEventListener('click', closeAddModal);
+document.getElementById('addModal').addEventListener('click', function (e) {
+  if (e.target === this) closeAddModal(); // 枠の外（暗い部分）を押したら閉じる
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape' && !document.getElementById('addModal').hidden) closeAddModal();
+});
+
 var addBusy = false; // guards the add button itself against a rapid double-tap creating duplicates
 
 function handleAdd() {
@@ -1060,6 +1109,7 @@ function handleAdd() {
   addBusy = true;
   document.getElementById('addBtn').disabled = true;
   input.disabled = true;
+  closeAddModal(); // 入力が確定したらモーダルを閉じ、リストに追加される様子を見せる
 
   // Optimistic UI: insert a temporary item and render it immediately. New items are
   // sorted newest-first (see sortItemsForView), so it will appear at the top of the list.
@@ -1095,6 +1145,7 @@ function handleAdd() {
         setViewItems(view, arr2);
         var back = parseItemText(text);
         input.value = back.text; setChoice('labelGroup', back.label); setChoice('urgencyGroup', back.urgency);
+        openAddModal(); // 失敗したときは入力内容を残したままモーダルを開き直す
         alert('追加に失敗しました: ' + err.message);
       })
       .then(function () {
