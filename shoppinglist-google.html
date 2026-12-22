@@ -118,6 +118,9 @@
   .badge-urg-mid { background: #f1c40f; color: #3a2e00; }
   .badge-urg-low { background: #8e5bd0; }
 
+  #syncStatus { text-align: center; font-size: 12px; color: #a39a8d; padding: 4px 0; }
+  #syncStatus.err { color: #d62d20; }
+  #syncStatus button { border: none; background: none; color: #1a3a2e; text-decoration: underline; font-size: 12px; cursor: pointer; }
   #empty, #listLoading { padding: 32px 0; text-align: center; color: #a39a8d; font-size: 13.5px; }
 
   #listArea { min-height: 40px; opacity: 1; transition: opacity 0.12s ease; }
@@ -231,6 +234,7 @@
   </div>
 
   <div id="listLoading" hidden><span class="spinner"></span>読み込み中...</div>
+  <div id="syncStatus" hidden></div>
   <div id="listArea"></div>
   <div id="empty" hidden></div>
 </div>
@@ -536,12 +540,14 @@ function showListError(msg) {
 
 function loadList() {
   var seq = ++listRequestSeq;
+  lastListRefresh = Date.now();
   var viewAtRequest = currentView;
   var listArea = document.getElementById('listArea');
   var emptyEl = document.getElementById('empty');
   var loadingEl = document.getElementById('listLoading');
 
   var cached = itemsCache[viewAtRequest];
+  setSyncStatus(cached ? 'syncing' : '');
   if (cached) {
     // Stale-while-revalidate: we've shown this tab before, so paint it instantly
     // from the cached data and refresh from the server quietly in the background.
@@ -569,6 +575,7 @@ function loadList() {
       .then(function (json) {
         if (seq !== listRequestSeq) return; // a newer request already superseded this one
         applyServerLists(json, viewAtRequest);
+        setSyncStatus('');
         loadingEl.hidden = true;
         listArea.classList.remove('is-loading');
         setTabsDisabled(false);
@@ -578,11 +585,34 @@ function loadList() {
         loadingEl.hidden = true;
         listArea.classList.remove('is-loading');
         setTabsDisabled(false);
-        // If we already had cached data showing, fail silently — the user still sees a good list.
+        // 古い一覧を表示したままのときは、最新にできなかったことを知らせる
+        if (cached) setSyncStatus('error');
         if (!cached) showListError('読み込みに失敗しました: ' + ((err && err.message) || err));
       });
   });
 }
+
+function setSyncStatus(state) {
+  var el = document.getElementById('syncStatus');
+  if (!el) return;
+  if (state === 'syncing') { el.className = ''; el.textContent = '最新の状態に更新中…'; el.hidden = false; }
+  else if (state === 'error') {
+    el.className = 'err'; el.textContent = '最新の状態に更新できませんでした（表示は少し前の内容です） ';
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = '再読み込み';
+    b.addEventListener('click', function () { loadList(); });
+    el.appendChild(b); el.hidden = false;
+  } else { el.hidden = true; el.textContent = ''; }
+}
+
+// アプリに戻ってきたとき（スマホのバックグラウンド復帰・戻る操作）は一覧を最新に更新する
+var lastListRefresh = Date.now();
+function refreshIfStale() {
+  if (!document.getElementById('app') || document.getElementById('app').hidden) return;
+  if (Date.now() - lastListRefresh < 5000) return;
+  loadList();
+}
+document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') refreshIfStale(); });
+window.addEventListener('pageshow', function (e) { if (e.persisted) refreshIfStale(); });
 
 function renderList(items) {
   var listArea = document.getElementById('listArea');
